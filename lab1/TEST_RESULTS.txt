@@ -1,0 +1,28 @@
+[OK] Bit permutation
+[OK] DES known encryption vector
+[OK] DES known decryption vector
+[OK] DES block round trip
+[OK] DEAL block round trip keySize=16
+[OK] DEAL block round trip keySize=24
+[OK] DEAL block round trip keySize=32
+[OK] DES mode ECB
+[OK] DES mode CBC
+[OK] DES mode PCBC
+[OK] DES mode CFB
+[OK] DES mode OFB
+[OK] DES mode CTR
+[OK] DES mode RANDOM_DELTA
+[OK] DEAL mode ECB
+[OK] DEAL mode CBC
+[OK] DEAL mode PCBC
+[OK] DEAL mode CFB
+[OK] DEAL mode OFB
+[OK] DEAL mode CTR
+[OK] DEAL mode RANDOM_DELTA
+[OK] Padding ZEROS
+[OK] Padding ANSI_X923
+[OK] Padding PKCS7
+[OK] Padding ISO_10126
+[OK] ByteArrayResult overload
+[OK] File round trip
+ALL TESTS PASSED: 27

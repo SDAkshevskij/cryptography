@@ -1,0 +1,14 @@
+out/
+target/
+results/
+*.class
+.idea/
+*.iml
+.vscode/
+.agents/
+.aws/
+.codex/
+/coursework/data/
+/lab1/samples/ID-PVD-CUT.mp3
+*.pdf
+*.docx

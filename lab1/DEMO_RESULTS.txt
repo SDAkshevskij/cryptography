@@ -1,0 +1,126 @@
+Cryptography laboratory work #1
+Running DES demonstration...
+
+=== DES: random byte arrays ===
+ECB, 17 bytes: OK
+ECB, 100 bytes: OK
+ECB, 1027 bytes: OK
+CBC, 17 bytes: OK
+CBC, 100 bytes: OK
+CBC, 1027 bytes: OK
+PCBC, 17 bytes: OK
+PCBC, 100 bytes: OK
+PCBC, 1027 bytes: OK
+CFB, 17 bytes: OK
+CFB, 100 bytes: OK
+CFB, 1027 bytes: OK
+OFB, 17 bytes: OK
+OFB, 100 bytes: OK
+OFB, 1027 bytes: OK
+CTR, 17 bytes: OK
+CTR, 100 bytes: OK
+CTR, 1027 bytes: OK
+RANDOM_DELTA, 17 bytes: OK
+RANDOM_DELTA, 100 bytes: OK
+RANDOM_DELTA, 1027 bytes: OK
+
+=== DES: files ===
+text.txt, ECB: OK
+text.txt, CBC: OK
+text.txt, PCBC: OK
+text.txt, CFB: OK
+text.txt, OFB: OK
+text.txt, CTR: OK
+text.txt, RANDOM_DELTA: OK
+image.png, ECB: OK
+image.png, CBC: OK
+image.png, PCBC: OK
+image.png, CFB: OK
+image.png, OFB: OK
+image.png, CTR: OK
+image.png, RANDOM_DELTA: OK
+music.wav, ECB: OK
+music.wav, CBC: OK
+music.wav, PCBC: OK
+music.wav, CFB: OK
+music.wav, OFB: OK
+music.wav, CTR: OK
+music.wav, RANDOM_DELTA: OK
+video.mp4, ECB: OK
+video.mp4, CBC: OK
+video.mp4, PCBC: OK
+video.mp4, CFB: OK
+video.mp4, OFB: OK
+video.mp4, CTR: OK
+video.mp4, RANDOM_DELTA: OK
+RedBlackAllocatorTest.java, ECB: OK
+RedBlackAllocatorTest.java, CBC: OK
+RedBlackAllocatorTest.java, PCBC: OK
+RedBlackAllocatorTest.java, CFB: OK
+RedBlackAllocatorTest.java, OFB: OK
+RedBlackAllocatorTest.java, CTR: OK
+RedBlackAllocatorTest.java, RANDOM_DELTA: OK
+
+Running DEAL demonstration...
+
+=== DEAL-128: random byte arrays ===
+ECB, 17 bytes: OK
+ECB, 100 bytes: OK
+ECB, 1027 bytes: OK
+CBC, 17 bytes: OK
+CBC, 100 bytes: OK
+CBC, 1027 bytes: OK
+PCBC, 17 bytes: OK
+PCBC, 100 bytes: OK
+PCBC, 1027 bytes: OK
+CFB, 17 bytes: OK
+CFB, 100 bytes: OK
+CFB, 1027 bytes: OK
+OFB, 17 bytes: OK
+OFB, 100 bytes: OK
+OFB, 1027 bytes: OK
+CTR, 17 bytes: OK
+CTR, 100 bytes: OK
+CTR, 1027 bytes: OK
+RANDOM_DELTA, 17 bytes: OK
+RANDOM_DELTA, 100 bytes: OK
+RANDOM_DELTA, 1027 bytes: OK
+
+=== DEAL-128: files ===
+text.txt, ECB: OK
+text.txt, CBC: OK
+text.txt, PCBC: OK
+text.txt, CFB: OK
+text.txt, OFB: OK
+text.txt, CTR: OK
+text.txt, RANDOM_DELTA: OK
+image.png, ECB: OK
+image.png, CBC: OK
+image.png, PCBC: OK
+image.png, CFB: OK
+image.png, OFB: OK
+image.png, CTR: OK
+image.png, RANDOM_DELTA: OK
+music.wav, ECB: OK
+music.wav, CBC: OK
+music.wav, PCBC: OK
+music.wav, CFB: OK
+music.wav, OFB: OK
+music.wav, CTR: OK
+music.wav, RANDOM_DELTA: OK
+video.mp4, ECB: OK
+video.mp4, CBC: OK
+video.mp4, PCBC: OK
+video.mp4, CFB: OK
+video.mp4, OFB: OK
+video.mp4, CTR: OK
+video.mp4, RANDOM_DELTA: OK
+RedBlackAllocatorTest.java, ECB: OK
+RedBlackAllocatorTest.java, CBC: OK
+RedBlackAllocatorTest.java, PCBC: OK
+RedBlackAllocatorTest.java, CFB: OK
+RedBlackAllocatorTest.java, OFB: OK
+RedBlackAllocatorTest.java, CTR: OK
+RedBlackAllocatorTest.java, RANDOM_DELTA: OK
+
+All demonstrations finished successfully.
