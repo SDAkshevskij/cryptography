@@ -12,3 +12,9 @@ results/
 /lab1/samples/ID-PVD-CUT.mp3
 *.pdf
 *.docx
+
+# Файловое хранилище при запуске из корня проекта
+/.tls/
+/.tls-*/
+/data/
+/.channel*.key

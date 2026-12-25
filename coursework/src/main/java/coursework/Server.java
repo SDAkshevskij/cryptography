@@ -1,26 +1,20 @@
 package coursework;
 
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.*;
 
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.channels.Channels;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 
+import static coursework.Account.HEX;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class Server {
-    private static final SecureRandom RANDOM = new SecureRandom();
     private final Map<String, Path> sessions = new ConcurrentHashMap<>();
     private final Path data;
 
@@ -28,22 +22,35 @@ public final class Server {
         this.data = Files.createDirectories(data);
     }
 
-    public static void main(String[] args) throws IOException {
-        int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
-        Server storage = new Server(Path.of("data"));
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
-        server.createContext("/", storage::handle);
+    public static void main(String[] args) throws Exception {
+        int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]); 
+        var server = new Server(Path.of("data")).listen(port, Tls.DIRECTORY);
         server.setExecutor(Executors.newFixedThreadPool(8));
         server.start();
-        System.out.println("Сервер запущен на http://127.0.0.1:" + server.getAddress().getPort());
+        System.out.println("Сервер запущен на https://" + Tls.HOST + ":" + server.getAddress().getPort());
+    }
+
+    HttpsServer listen(int port, Path tls) throws Exception {
+        var context = Tls.server(tls);
+        var server = HttpsServer.create(new InetSocketAddress(Tls.HOST, port), 0);
+        server.setHttpsConfigurator(new HttpsConfigurator(context) {
+            public void configure(HttpsParameters params) {
+                var settings = context.getDefaultSSLParameters();
+                settings.setProtocols(new String[]{"TLSv1.3"});
+                params.setSSLParameters(settings);
+            }
+        });
+        server.createContext("/", this::handle);
+        return server;
     }
 
     void handle(HttpExchange request) {
         try {
             String path = request.getRequestURI().getPath();
             String method = request.getRequestMethod();
-            if (method.equals("POST") && (path.equals("/register") || path.equals("/login"))) {
-                account(request, path.equals("/register"));
+            if (method.equals("POST") && (path.equals("/register") || path.equals("/login")
+                    || path.equals("/salt") || path.equals("/password"))) {
+                account(request, path);
                 return;
             }
 
@@ -79,53 +86,69 @@ public final class Server {
         }
     }
 
-    private void account(HttpExchange request, boolean register) throws Exception {
+    private void account(HttpExchange request, String path) throws IOException {
         String login = request.getRequestURI().getQuery();
-        byte[] password = request.getRequestBody().readNBytes(1025);
-        if (login == null || !login.matches("[\\p{L}0-9_-]{1,48}") ||
-                password.length > 1024 || new String(password, UTF_8).isBlank()) {
-            reply(request, 400, "Логин — 1–48 букв, цифр, _ или -. Пароль — от 1 до 1024 байт");
+        if (login == null || !login.matches("[\\p{L}0-9_-]{1,48}")) {
+            reply(request, 400, "Логин — 1–48 букв, цифр, _ или -");
             return;
         }
-        Path credentials = data.resolve(login + ".auth");
-        if (register) {
-            byte[] salt = randomBytes(16);
-            String record = HexFormat.of().formatHex(salt) + "\n" +
-                    HexFormat.of().formatHex(hash(password, salt));
-            Path temp = Files.createTempFile(data, "account", ".tmp");
-            try {
-                Files.writeString(temp, record);
-                publish(temp, credentials);
-            } finally {
-                Files.deleteIfExists(temp);
-            }
-            reply(request, 201, "Регистрация завершена");
+        byte[] body = request.getRequestBody().readNBytes(2049);
+        if (body.length > 2048) {
+            reply(request, 400, "Слишком большой запрос");
             return;
         }
-
-        if (Files.exists(credentials)) {
-            var lines = Files.readAllLines(credentials);
-            byte[] salt = HexFormat.of().parseHex(lines.get(0));
-            byte[] expected = HexFormat.of().parseHex(lines.get(1));
-            if (MessageDigest.isEqual(expected, hash(password, salt))) {
-                String token = HexFormat.of().formatHex(randomBytes(32));
-                sessions.put("Bearer " + token, Files.createDirectories(data.resolve(login)));
-                reply(request, 200, token);
-                return;
-            }
+        String result;
+        try {
+            result = update(login, path, new String(body, UTF_8), request.getRequestHeaders().getFirst("Authorization"));
+        } catch (IllegalArgumentException e) {
+            reply(request, 400, "Неверная запись ключа");
+            return;
         }
-        reply(request, 401, "Неверный логин или пароль");
+        if (result == null) reply(request, 401, "Неверный логин или пароль");
+        else reply(request, 200, result);
     }
 
-    private static byte[] hash(byte[] password, byte[] salt) throws Exception {
-        var spec = new PBEKeySpec(new String(password, UTF_8).toCharArray(), salt, 600_000, 256);
-        return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+    // Чтение и замена записи выполняются вместе, чтобы вход не пересёкся со сменой пароля.
+    private synchronized String update(String login, String path, String body, String auth) throws IOException {
+        Path record = data.resolve(login + ".auth");
+        Path folder = data.resolve(login);
+        if (path.equals("/register")) {
+            if (Files.exists(record)) throw new FileAlreadyExistsException(login);
+            save(record, body, null);
+            return "Регистрация завершена";
+        }
+        if (!Files.exists(record)) return null;
+        var lines = Files.readAllLines(record);
+        if (lines.size() != 4) throw new IllegalArgumentException();
+        if (path.equals("/salt")) return lines.get(0);
+        String[] parts = body.split("\n", 2);
+        if (!Sha256.equal(HEX.parseHex(lines.get(1)), Sha256.hash(HEX.parseHex(parts[0])))) return null;
+        if (path.equals("/password")) {
+            if (auth == null || !folder.equals(sessions.get(auth)) || parts.length != 2) return null;
+            save(record, parts[1], lines.get(2));
+            sessions.values().removeIf(folder::equals);
+            return "Пароль изменён. Войдите заново";
+        }
+        String token = HEX.formatHex(Account.random(32));
+        sessions.put("Bearer " + token, Files.createDirectories(folder));
+        return token + "\n" + lines.get(2) + "\n" + lines.get(3);
     }
 
-    private static byte[] randomBytes(int count) {
-        byte[] bytes = new byte[count];
-        RANDOM.nextBytes(bytes);
-        return bytes;
+    // Строки файла .auth — соль, хеш данных входа, открытый ключ A и зашифрованный a с HMAC.
+    private void save(Path record, String body, String previousPublicKey) throws IOException {
+        String[] fields = body.split("\n", -1);
+        if (fields.length != 4 || HEX.parseHex(fields[0]).length != 16 || HEX.parseHex(fields[1]).length != 32
+                || HEX.parseHex(fields[2]).length != DiffieHellman.SIZE
+                || HEX.parseHex(fields[3]).length != Account.SEALED_SIZE) throw new IllegalArgumentException();
+        if (previousPublicKey != null && !previousPublicKey.equals(fields[2])) throw new IllegalArgumentException();
+        fields[1] = HEX.formatHex(Sha256.hash(HEX.parseHex(fields[1])));
+        Path temp = Files.createTempFile(data, "account", ".tmp");
+        try {
+            Files.write(temp, java.util.List.of(fields));
+            Files.move(temp, record, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
     }
 
     private void file(HttpExchange request, Path folder, String name) throws IOException {
@@ -143,7 +166,7 @@ public final class Server {
             case "PUT" -> {
                 Path temp = Files.createTempFile(data, "upload", ".tmp");
                 try {
-                    Files.copy(request.getRequestBody(), temp, StandardCopyOption.REPLACE_EXISTING);
+                     Files.copy(request.getRequestBody(), temp, StandardCopyOption.REPLACE_EXISTING);
                     publish(temp, target);
                 } finally {
                     Files.deleteIfExists(temp);
