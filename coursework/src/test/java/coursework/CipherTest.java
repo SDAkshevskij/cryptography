@@ -34,12 +34,46 @@ public class CipherTest {
         byte[] prk = Hmac.tag(HEX.parseHex("000102030405060708090a0b0c"), HEX.parseHex("0b".repeat(22)));
         expect(FileCrypto.expand(prk, HEX.parseHex("f0f1f2f3f4f5f6f7f8f9")),
                 "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf");
+        // RFC 4231, пример 6: ключ длиннее блока SHA-256.
+        expect(Hmac.tag(HEX.parseHex("aa".repeat(131)),
+                "Test Using Larger Than Block-Size Key - Hash Key First".getBytes(UTF_8)),
+                "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
         checkDh();
+        checkBlocks(new Camellia());
+        checkBlocks(new Magenta());
         System.out.println("SHA-256, HMAC, PBKDF2, HKDF и Диффи — Хеллман: проверки пройдены");
     }
 
     private static void expect(byte[] actual, String expected) {
         if (!HEX.formatHex(actual).equals(expected)) throw new AssertionError(HEX.formatHex(actual));
+    }
+
+    private static void checkBlocks(ISymmetricCipher cipher) {
+        if (cipher.getBlockSize() != 16) throw new AssertionError("Размер блока");
+        cipher.setKey(new byte[16]);
+        try {
+            cipher.newInstance().encryptBlock(new byte[16]);
+            throw new AssertionError("Новый экземпляр не должен иметь ключ");
+        } catch (IllegalStateException expected) {}
+        for (Runnable invalid : new Runnable[]{
+                () -> cipher.setKey(new byte[17]),
+                () -> cipher.encryptBlock(new byte[15]),
+                () -> cipher.decryptBlock(new byte[17])}) {
+            try {
+                invalid.run();
+                throw new AssertionError("Принята неверная длина ключа или блока");
+            } catch (IllegalArgumentException expected) {}
+        }
+
+        // Для нулевого текста гамма равна шифрованию счётчика. После FF…FF идёт 00…00.
+        byte[] iv = HEX.parseHex("ff".repeat(16));
+        byte[] first = cipher.encryptBlock(iv);
+        byte[] second = cipher.encryptBlock(new byte[16]);
+        byte[] data = new byte[17];
+        FileCrypto.ctr(cipher, iv, data, data.length);
+        if (!Arrays.equals(first, Arrays.copyOf(data, 16)) || data[16] != second[0])
+            throw new AssertionError("Переполнение счётчика CTR");
+        expect(iv, "00".repeat(15) + "01");
     }
 
     private static void checkDh() throws IOException {

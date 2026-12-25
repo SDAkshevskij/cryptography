@@ -9,6 +9,10 @@ case "${1:-}" in
         javac --release 17 -encoding UTF-8 -cp out -d out src/test/java/coursework/*.java
         java -cp out coursework.CipherTest
         java -cp out coursework.StorageTest
+        classes="$PWD/out"
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
+        (cd "$work" && java -cp "$classes" coursework.ClientTest)
         ;;
     *) echo "Использование: ./run.sh server|client|test [порт]" ;;
 esac

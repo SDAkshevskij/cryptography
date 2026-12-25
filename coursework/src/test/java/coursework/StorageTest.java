@@ -1,6 +1,9 @@
 package coursework;
 
 import javax.net.ssl.SSLHandshakeException;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.*;
 import java.nio.file.*;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -28,7 +31,12 @@ public class StorageTest {
             }
             Api alice = new Api(port, tls);
             Api bob = new Api(port, tls);
+            checkRequests(port, tls);
             fails(alice.list(), "Войдите");
+            fails(alice.changePassword("old", "new"), "Войдите");
+            fails(alice.login("Unknown", "test"), "Неверный");
+            fails(alice.register("Bob", "  "), "пароль");
+            fails(alice.register("Bob", "я".repeat(513)), "пароль");
             fails(alice.register("../root", "123"), "Логин");
             alice.register("Алиса", "пароль").join();
             fails(bob.register("Алиса", "другой"), "существует");
@@ -36,7 +44,9 @@ public class StorageTest {
             alice.login("Алиса", "пароль").join();
             bob.register("Bob", "abc").join();
             bob.login("Bob", "abc").join();
-            fails(bob.delete("../Алиса.auth"), "имя");
+            for (String invalid : new String[]{"../Алиса.auth", ".", "..", " ", "я".repeat(128)})
+                fails(bob.delete(invalid), "имя");
+            checkDamagedFiles(dir);
 
             String name = "тест +#%?.bin";
             Path input = dir.resolve(name);
@@ -132,6 +142,56 @@ public class StorageTest {
             try (var paths = Files.walk(dir)) {
                 for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
             }
+        }
+    }
+
+    private static void checkRequests(int port, Path tls) throws Exception {
+        var http = HttpClient.newBuilder().sslContext(Tls.client(tls)).build();
+        var base = URI.create("https://" + Tls.HOST + ":" + port);
+        String login = "x".repeat(48);
+        String record = Account.create(login, "a".repeat(1024), new DiffieHellman());
+        String[] fields = record.split("\n");
+        for (int i = 0; i < fields.length; i++) {
+            String[] broken = fields.clone();
+            broken[i] = "00";
+            post(http, base.resolve("/register?" + login), String.join("\n", broken), 400);
+        }
+        post(http, base.resolve("/register?" + login), record, 200);
+        post(http, base.resolve("/salt?" + login), "x".repeat(2048), 200);
+        post(http, base.resolve("/salt?" + login), "x".repeat(2049), 400);
+        post(http, base.resolve("/salt?" + login + "x"), "", 400);
+        post(http, base.resolve("/salt"), "", 400);
+        post(http, base.resolve("/password?" + login), fields[1] + "\n" + record, 401);
+    }
+
+    private static void post(HttpClient http, URI uri, String body, int expected) throws Exception {
+        var request = HttpRequest.newBuilder(uri).POST(HttpRequest.BodyPublishers.ofString(body)).build();
+        int code = http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+        if (code != expected) throw new AssertionError(uri + ": " + code + " вместо " + expected);
+    }
+
+    private static void checkDamagedFiles(Path dir) throws IOException {
+        Path input = Files.writeString(dir.resolve("plain"), "Данные");
+        Path file = dir.resolve("encrypted"), copy = dir.resolve("restored");
+        var pair = new DiffieHellman();
+        FileCrypto.Camellia.encrypt(input, file, "plain", 128, pair.publicKey());
+        byte[] original = Files.readAllBytes(file);
+        // Версия, номер шифра, длина ключа, IV, тег и обрезанный заголовок.
+        for (int offset : new int[]{0, 1, 2, FileCrypto.HEADER - 1, original.length - 1, -1}) {
+            byte[] damaged = original.clone();
+            if (offset < 0) damaged = Arrays.copyOf(original, 10);
+            else damaged[offset] ^= 0x7f;
+            Files.write(file, damaged);
+            try {
+                FileCrypto.decrypt(file, copy, "plain", pair);
+                throw new AssertionError("Принят повреждённый файл, позиция " + offset);
+            } catch (IOException expected) {
+                check(expected.getMessage().contains("Повреждён") || expected.getMessage().contains("повреждён"));
+                check(Files.notExists(copy));
+            }
+        }
+        try (var paths = Files.list(dir)) {
+            check(paths.noneMatch(p -> p.toString().endsWith(".tmp")));
         }
     }
 
